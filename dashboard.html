@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Task Manager</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: linear-gradient(135deg, #6a11cb, #2575fc);
+      margin: 0;
+      padding: 0;
+    }
+
+    .container {
+      width: 420px;
+      margin: 80px auto;
+      background: white;
+      padding: 25px;
+      border-radius: 12px;
+      box-shadow: 0px 8px 25px rgba(0,0,0,0.2);
+      text-align: center;
+    }
+
+    h2 {
+      margin-bottom: 10px;
+    }
+
+    input, select {
+      padding: 10px;
+      margin: 5px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+    }
+
+    button {
+      padding: 10px 15px;
+      margin: 5px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      background: #2575fc;
+      color: white;
+      transition: 0.3s;
+    }
+
+    button:hover {
+      background: #1a5edb;
+    }
+
+    .logout {
+      background: #e74c3c;
+    }
+
+    .logout:hover {
+      background: #c0392b;
+    }
+
+    ul {
+      list-style: none;
+      padding: 0;
+    }
+
+    li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #f8f8f8;
+      padding: 10px;
+      border-radius: 6px;
+      margin-top: 10px;
+    }
+
+    .task-text {
+      flex: 1;
+      text-align: left;
+    }
+
+    .completed {
+      text-decoration: line-through;
+      color: gray;
+    }
+
+    .actions button {
+      margin-left: 5px;
+      padding: 5px 8px;
+    }
+  </style>
+
+</head>
+
+<body>
+
+<div class="container">
+
+  <h2>Task Manager</h2>
+  <button class="logout" onclick="logout()">Logout</button>
+
+  <br><br>
+
+  <input id="taskInput" placeholder="Enter task">
+
+  <select id="priority">
+    <option value="low">Low</option>
+    <option value="medium">Medium</option>
+    <option value="high">High</option>
+  </select>
+
+  <button onclick="addTask()">Add</button>
+
+  <br><br>
+
+  <!-- FILTER -->
+  <button onclick="setFilter('all')">All</button>
+  <button onclick="setFilter('completed')">Completed</button>
+  <button onclick="setFilter('pending')">Pending</button>
+
+  <ul id="taskList"></ul>
+
+</div>
+
+<script>
+const API = "http://localhost:5000/api/tasks";
+let currentFilter = "all";
+
+function getToken() {
+  return localStorage.getItem("token");
+}
+
+// Protect
+if (!getToken()) {
+  window.location.href = "login.html";
+}
+
+// Logout
+function logout() {
+  localStorage.removeItem("token");
+  window.location.href = "login.html";
+}
+
+// Filter
+function setFilter(filter) {
+  currentFilter = filter;
+  loadTasks();
+}
+
+// Load tasks
+function loadTasks() {
+  fetch(API, {
+    headers: { Authorization: getToken() }
+  })
+  .then(res => res.json())
+  .then(data => {
+    const list = document.getElementById("taskList");
+    list.innerHTML = "";
+
+    data
+      .filter(task => {
+        if (currentFilter === "completed") return task.status === "completed";
+        if (currentFilter === "pending") return task.status !== "completed";
+        return true;
+      })
+      .forEach(task => createTask(task));
+  });
+}
+
+// Add
+function addTask() {
+  const title = document.getElementById("taskInput").value;
+  const priority = document.getElementById("priority").value;
+
+  fetch(API, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: getToken()
+    },
+    body: JSON.stringify({ title, priority })
+  }).then(() => {
+    document.getElementById("taskInput").value = "";
+    loadTasks();
+  });
+}
+
+// UI
+function createTask(task) {
+  const li = document.createElement("li");
+
+  const text = document.createElement("span");
+  text.className = "task-text";
+  text.innerText = `${task.title} [${task.priority}]`;
+
+  if (task.status === "completed") {
+    text.classList.add("completed");
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "actions";
+
+  // ✔ Complete
+  const completeBtn = document.createElement("button");
+  completeBtn.innerHTML = "✔";
+
+  completeBtn.onclick = () => {
+    fetch(`${API}/${task._id}`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: getToken()
+      },
+      body: JSON.stringify({
+        status: task.status === "completed" ? "pending" : "completed"
+      })
+    }).then(() => loadTasks());
+  };
+
+  // ❌ Delete
+  const del = document.createElement("button");
+  del.innerText = "X";
+
+  del.onclick = () => {
+    fetch(`${API}/${task._id}`, {
+      method: "DELETE",
+      headers: { Authorization: getToken() }
+    }).then(() => loadTasks());
+  };
+
+  actions.appendChild(completeBtn);
+  actions.appendChild(del);
+
+  li.appendChild(text);
+  li.appendChild(actions);
+
+  document.getElementById("taskList").appendChild(li);
+}
+
+loadTasks();
+</script>
+
+</body>
+</html>
